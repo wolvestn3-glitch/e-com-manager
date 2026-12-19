@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getCurrentUser, unauthorizedResponse } from "@/lib/api-auth";
 import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import {
   getColissimoConfig,
@@ -17,7 +18,9 @@ import {
 
 export async function GET() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const config = await getColissimoConfig(teamId);
 
     if (!config) {

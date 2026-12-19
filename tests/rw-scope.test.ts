@@ -29,7 +29,7 @@ test("rwScopeAllowed permits approved 4 modules without DELETE and blocks everyt
   }
 
   // Read-only routes
-  for (const path of ["/api/finance", "/api/delivery-settings", "/api/expenses", "/api/tasks", "/api/goals"]) {
+  for (const path of ["/api/finance", "/api/delivery-settings", "/api/colissimo", "/api/colissimo/bulk-import", "/api/expenses", "/api/tasks", "/api/goals"]) {
     assert.equal(rwScopeAllowed(path, "GET"), true, `GET ${path}`);
     assert.equal(rwScopeAllowed(path, "POST"), false, `POST ${path}`);
     assert.equal(rwScopeAllowed(path, "PUT"), false, `PUT ${path}`);

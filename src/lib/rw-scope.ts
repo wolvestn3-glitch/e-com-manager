@@ -14,6 +14,11 @@ const READ_ONLY_UI_PATHS = new Set([
   "/settings",
 ]);
 
+const READ_ONLY_EXACT_API_PATHS = new Set([
+  "/api/colissimo",
+  "/api/colissimo/bulk-import",
+]);
+
 const READ_ONLY_API_PREFIXES = [
   "/api/auth/session",
   "/api/auth/csrf",
@@ -59,7 +64,7 @@ export function rwScopeAllowed(pathname: string, method: string): boolean {
   }
 
   if (upper === "GET" || upper === "HEAD") {
-    if (READ_ONLY_UI_PATHS.has(pathname)) {
+    if (READ_ONLY_UI_PATHS.has(pathname) || READ_ONLY_EXACT_API_PATHS.has(pathname)) {
       return true;
     }
     if (

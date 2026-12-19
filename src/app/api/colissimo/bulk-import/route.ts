@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getCurrentUser, unauthorizedResponse } from "@/lib/api-auth";
 import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { getColissimoConfig, listColis, getColisDetails, mapColissimoStatus } from "@/lib/colissimo";
 import { prisma } from "@/lib/prisma";
@@ -175,7 +176,9 @@ async function processOneColis(teamId: string, colis: any) {
 // ── GET: list existing Colissimo orders in DB ─────────────────────────
 export async function GET() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
 
     const [orders, revenues] = await Promise.all([
       prisma.order.findMany({
