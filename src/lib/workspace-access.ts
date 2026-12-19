@@ -166,6 +166,7 @@ export async function getWorkspaceAccessForUser(
           roleId: true,
           workspaceRole: {
             select: {
+              teamId: true,
               id: true,
               name: true,
               permissions: true,
@@ -190,32 +191,11 @@ export async function getWorkspaceAccessForUser(
   const memberships = user.memberships.filter(
     (membership) => membership.team.status === "ACTIVE"
   );
-  const membership =
-    memberships.find((item) => item.teamId === user.teamId) ?? memberships[0] ?? null;
-
-  if (membership && membership.teamId !== user.teamId) {
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { teamId: membership.teamId },
-    });
-  }
-
-  let workspaceRole = membership?.workspaceRole ?? null;
-
-  if (membership && !workspaceRole) {
-    const roles = await ensureWorkspaceDefaultRoles(membership.teamId);
-    workspaceRole =
-      membership.role === "owner" || membership.role === "admin"
-        ? roles.owner
-        : membership.role === "manager"
-          ? roles.manager
-          : roles.member;
-
-    await prisma.membership.update({
-      where: { id: membership.id },
-      data: { roleId: workspaceRole.id },
-    });
-  }
+  // No workspace or membership repair during limited release.
+  // A user without an unambiguous active membership and assigned role stays blocked.
+  const membership = memberships.find((item) => item.teamId === user.teamId);
+  const workspaceRole = membership?.workspaceRole;
+  if (!membership || !workspaceRole || workspaceRole.teamId !== membership.teamId) return null;
 
   const permissions = user.isPlatformAdmin
     ? OWNER_PERMISSIONS

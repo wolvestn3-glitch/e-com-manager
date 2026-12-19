@@ -1,7 +1,8 @@
 import { getToken } from "next-auth/jwt";
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthSecret, shouldUseSecureAuthCookies } from "@/lib/auth-secret";
-import { isUnsafeMethod } from "@/lib/http-security";
+import { isSameOriginRequest, isUnsafeMethod } from "@/lib/http-security";
+import { rwScopeAllowed } from "@/lib/rw-scope";
 import {
   RATE_LIMIT_ERROR_MESSAGE,
   RATE_LIMIT_POLICIES,
@@ -97,37 +98,8 @@ function matchesPath(pathname: string, paths: readonly string[]) {
   return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
-function getProvidedCronSecret(req: NextRequest) {
-  const authorization = req.headers.get("authorization");
-  const bearer = authorization?.toLowerCase().startsWith("bearer ")
-    ? authorization.slice("bearer ".length).trim()
-    : null;
-
-  return (
-    req.headers.get("x-cron-secret") ??
-    req.nextUrl.searchParams.get("secret") ??
-    bearer
-  );
-}
-
-function isAuthorizedCronRequest(req: NextRequest) {
-  const expected = process.env.CRON_SECRET;
-
-  if (!expected || !req.nextUrl.pathname.startsWith("/api/cron")) {
-    return false;
-  }
-
-  return getProvidedCronSecret(req) === expected;
-}
-
 function isSameOrigin(req: NextRequest) {
-  const origin = req.headers.get("origin");
-
-  if (!origin) {
-    return true;
-  }
-
-  return origin === req.nextUrl.origin;
+  return isSameOriginRequest(req);
 }
 
 async function getSessionSnapshot(req: NextRequest): Promise<SessionSnapshot> {
@@ -240,8 +212,15 @@ export async function proxy(req: NextRequest) {
     return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   }
 
-  if (isAuthorizedCronRequest(req)) {
-    return NextResponse.next();
+  if (!rwScopeAllowed(pathname, req.method)) {
+    const headers = { "Cache-Control": "no-store" };
+    if (pathname === "/api" || isApiPath(pathname) || !["GET", "HEAD"].includes(req.method)) {
+      return NextResponse.json(
+        { code: "RW_SCOPE_RESTRICTED", error: "Fonction temporairement indisponible." },
+        { status: 503, headers }
+      );
+    }
+    return NextResponse.redirect(new URL("/dashboard", req.url), { headers });
   }
 
   const session = await getSessionSnapshot(req);

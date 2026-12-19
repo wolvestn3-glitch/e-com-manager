@@ -40,19 +40,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (userId) {
         const access = await getWorkspaceAccessForUser(userId);
 
-        if (access) {
-          token.id = access.userId;
-          token.role = access.role;
-          token.status = access.status;
-          token.teamId = access.teamId;
-          token.workspaceId = access.workspaceId;
-          token.membershipId = access.membershipId;
-          token.workspaceRoleId = access.workspaceRoleId;
-          token.workspaceRoleName = access.workspaceRoleName;
-          token.isWorkspaceOwner = access.isWorkspaceOwner;
-          token.isPlatformAdmin = access.isPlatformAdmin;
-          token.permissions = access.permissions;
-        }
+        if (!access) return null;
+        token.id = access.userId;
+        token.role = access.role;
+        token.status = access.status;
+        token.teamId = access.teamId;
+        token.workspaceId = access.workspaceId;
+        token.membershipId = access.membershipId;
+        token.workspaceRoleId = access.workspaceRoleId;
+        token.workspaceRoleName = access.workspaceRoleName;
+        token.isWorkspaceOwner = access.isWorkspaceOwner;
+        token.isPlatformAdmin = access.isPlatformAdmin;
+        token.permissions = access.permissions;
       }
 
       return token;
@@ -129,7 +128,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
-        if (user.status !== "APPROVED") {
+        if (user.status !== "APPROVED" || !(await getWorkspaceAccessForUser(user.id))) {
           return null;
         }
 
