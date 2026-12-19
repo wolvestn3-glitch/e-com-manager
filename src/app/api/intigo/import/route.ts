@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
+import { getCurrentUser, unauthorizedResponse } from "@/lib/api-auth";
 import { resolveIntigoConfig } from "@/lib/intigo-config";
 import { getParcel } from "@/lib/intigo-parcels";
 import { mapIntigoStatusCode, intigoStatusLabel, logIntigoHistory } from "@/lib/intigo-domain";
@@ -55,7 +55,9 @@ async function fetchIntigoParcel(teamId: string, tracking: string): Promise<{ ok
 
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     if (!teamId) {
       return NextResponse.json({ success: false, message: "Workspace introuvable" }, { status: 400 });
     }

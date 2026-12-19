@@ -1,12 +1,14 @@
 // GET /api/intigo/labels?nid=12345S7
 // Génère et redirige vers le bordereau officiel Intigo.
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
+import { getCurrentUser, unauthorizedResponse } from "@/lib/api-auth";
 import { generateBordereau } from "@/lib/intigo-parcels";
 
 export async function GET(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const { searchParams } = new URL(req.url);
     const nid = searchParams.get("nid") || searchParams.get("barcode") || "";
 

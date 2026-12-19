@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
+import { getCurrentUser, unauthorizedResponse } from "@/lib/api-auth";
 import {
   getParcel,
   getParcelHistory,
@@ -12,7 +12,9 @@ import {
 
 export async function GET(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const { searchParams } = new URL(req.url);
     const nid = searchParams.get("nid")?.trim();
     if (nid && searchParams.get("history") === "1") return NextResponse.json(await getParcelHistory(teamId, nid));
@@ -30,7 +32,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const body = await req.json().catch(() => ({}));
     const { nid, action } = body;
 
@@ -89,7 +93,9 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const body = await req.json().catch(() => ({}));
     const { nid, patch } = body;
     if (!nid || !patch) return NextResponse.json({ ok: false, message: "nid et patch requis." }, { status: 400 });

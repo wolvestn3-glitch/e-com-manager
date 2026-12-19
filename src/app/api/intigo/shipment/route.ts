@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
+import { getCurrentUser, unauthorizedResponse } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
 import { resolveIntigoConfig } from "@/lib/intigo-config";
 import { createParcelByIds, createParcelByName } from "@/lib/intigo-parcels";
@@ -19,7 +19,9 @@ function nidOf(d: any): string | null {
 
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const body = await req.json().catch(() => ({}));
     const { orderId, mode, payload } = body as any;
     if (!orderId) return NextResponse.json({ success: false, message: "orderId requis." }, { status: 400 });

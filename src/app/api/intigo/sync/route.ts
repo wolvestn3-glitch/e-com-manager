@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
+import { getCurrentUser, unauthorizedResponse } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
 import { getParcel, getParcelHistory } from "@/lib/intigo-parcels";
 import { mapIntigoStatusCode, intigoStatusLabel, logIntigoHistory } from "@/lib/intigo-domain";
@@ -12,7 +12,9 @@ function codeOf(detail: any): string | null {
 
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const body = await req.json().catch(() => ({}));
     const { nid, orderId } = body as any;
     let targetNid = nid ? String(nid) : null;
@@ -48,7 +50,9 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const { searchParams } = new URL(req.url);
     const nid = searchParams.get("nid");
     if (!nid) return NextResponse.json({ success: false, message: "nid requis." }, { status: 400 });

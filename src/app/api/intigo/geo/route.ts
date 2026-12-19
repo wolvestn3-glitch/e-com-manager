@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
+import { getCurrentUser, unauthorizedResponse } from "@/lib/api-auth";
 import { listCities, listDistricts, listNeighborhoods, listPickups } from "@/lib/intigo-parcels";
 
 export async function GET(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const { searchParams } = new URL(req.url);
     const kind = searchParams.get("kind") || "cities";
     if (kind === "cities") return NextResponse.json(await listCities(teamId));

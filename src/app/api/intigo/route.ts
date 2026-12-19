@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
+import { getCurrentUser, unauthorizedResponse } from "@/lib/api-auth";
 import { getIntigoConfigSafe, saveIntigoConfig, deleteIntigoConfig } from "@/lib/intigo-config";
 import { testConnection } from "@/lib/intigo-parcels";
 
 export async function GET() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const config = await getIntigoConfigSafe(teamId);
     return NextResponse.json(config);
   } catch (err) {
@@ -15,7 +17,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const body = await request.json().catch(() => ({}));
     const { action } = body;
     if (action === "save") {
@@ -39,7 +43,12 @@ export async function POST(request: NextRequest) {
         })
       );
     }
-    if (action === "delete") return NextResponse.json(await deleteIntigoConfig(teamId));
+    if (action === "delete") {
+      return NextResponse.json(
+        { code: "RW_SCOPE_RESTRICTED", error: "Suppression désactivée." },
+        { status: 503 }
+      );
+    }
     if (action === "test") return NextResponse.json(await testConnection(teamId));
     return NextResponse.json({ error: "Action non reconnue." }, { status: 400 });
   } catch (err) {

@@ -9,6 +9,8 @@ test("rwScopeAllowed permits approved 4 modules without DELETE and blocks everyt
   assert.equal(rwScopeAllowed("/orders", "GET"), true);
   assert.equal(rwScopeAllowed("/products", "GET"), true);
   assert.equal(rwScopeAllowed("/import", "GET"), true);
+  assert.equal(rwScopeAllowed("/shipping-providers/intigo", "GET"), true);
+  assert.equal(rwScopeAllowed("/shipping-providers/intigo", "POST"), false);
   assert.equal(rwScopeAllowed("/api/login", "POST"), true);
   assert.equal(rwScopeAllowed("/api/logout", "POST"), true);
   assert.equal(rwScopeAllowed("/api/auth/signout", "POST"), true);
@@ -21,6 +23,8 @@ test("rwScopeAllowed permits approved 4 modules without DELETE and blocks everyt
     "/api/products",
     "/api/import/execute",
     "/api/stock-movements",
+    "/api/intigo",
+    "/api/intigo/import",
   ]) {
     assert.equal(rwScopeAllowed(path, "GET"), true, `GET ${path}`);
     assert.equal(rwScopeAllowed(path, "POST"), true, `POST ${path}`);

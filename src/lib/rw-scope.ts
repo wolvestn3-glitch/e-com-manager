@@ -11,6 +11,7 @@ const READ_ONLY_UI_PATHS = new Set([
   "/tasks",
   "/goals",
   "/shipping-providers",
+  "/shipping-providers/intigo",
   "/settings",
 ]);
 
@@ -42,6 +43,7 @@ const RW_MODULE_PREFIXES = [
   "/api/products",
   "/api/import",
   "/api/stock-movements",
+  "/api/intigo",
 ];
 
 function matchesPrefix(pathname: string, prefixes: readonly string[]): boolean {
