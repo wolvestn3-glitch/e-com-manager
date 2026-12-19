@@ -28,7 +28,6 @@ const READ_ONLY_API_PREFIXES = [
   "/api/me",
   "/api/dashboard",
   "/api/finance",
-  "/api/delivery-settings",
   "/api/shipping-providers",
   "/api/suppliers",
   "/api/expenses",
@@ -45,6 +44,7 @@ const RW_MODULE_PREFIXES = [
   "/api/import",
   "/api/stock-movements",
   "/api/intigo",
+  "/api/delivery-settings",
 ];
 
 function matchesPrefix(pathname: string, prefixes: readonly string[]): boolean {

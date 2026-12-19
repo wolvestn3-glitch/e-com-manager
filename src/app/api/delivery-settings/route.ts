@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, unauthorizedResponse, forbiddenResponse, type CurrentUser } from "@/lib/api-auth";
+import {
+  requireUserTeam,
+  forbiddenResponse,
+  type CurrentUser,
+} from "@/lib/api-auth";
 import { permissionsHavePermission } from "@/lib/rbac";
 
 export const SUPPORTED_PROVIDERS = [
@@ -134,10 +138,11 @@ export async function saveDeliverySettingForTeam(
 
 export async function GET() {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return unauthorizedResponse();
+    const auth = await requireUserTeam();
+    if (auth.response) {
+      return auth.response;
     }
+    const { user, teamId } = auth;
 
     const canRead =
       permissionsHavePermission(user.permissions, "delivery:read") ||
@@ -146,14 +151,6 @@ export async function GET() {
 
     if (!canRead) {
       return forbiddenResponse();
-    }
-
-    const teamId = await resolveActiveTeamId(user);
-    if (!teamId) {
-      return NextResponse.json(
-        { success: false, message: "Workspace introuvable." },
-        { status: 400 }
-      );
     }
 
     const settings = await getDeliverySettingsForTeam(teamId);
@@ -176,10 +173,11 @@ export async function GET() {
 
 async function handleSaveRequest(req: Request) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return unauthorizedResponse();
+    const auth = await requireUserTeam();
+    if (auth.response) {
+      return auth.response;
     }
+    const { user, teamId } = auth;
 
     const canWrite =
       permissionsHavePermission(user.permissions, "delivery:write") ||
@@ -187,14 +185,6 @@ async function handleSaveRequest(req: Request) {
 
     if (!canWrite) {
       return forbiddenResponse();
-    }
-
-    const teamId = await resolveActiveTeamId(user);
-    if (!teamId) {
-      return NextResponse.json(
-        { success: false, message: "Workspace introuvable." },
-        { status: 400 }
-      );
     }
 
     const body = await req.json();
