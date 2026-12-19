@@ -11,6 +11,7 @@ test("rwScopeAllowed permits approved 4 modules without DELETE and blocks everyt
   assert.equal(rwScopeAllowed("/import", "GET"), true);
   assert.equal(rwScopeAllowed("/api/login", "POST"), true);
   assert.equal(rwScopeAllowed("/api/logout", "POST"), true);
+  assert.equal(rwScopeAllowed("/api/auth/signout", "POST"), true);
   assert.equal(rwScopeAllowed("/api/auth/session", "GET"), true);
 
   // Approved 4 modules (GET, POST, PATCH, PUT allowed; DELETE blocked)

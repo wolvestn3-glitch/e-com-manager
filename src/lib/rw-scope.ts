@@ -71,7 +71,12 @@ export function rwScopeAllowed(pathname: string, method: string): boolean {
     return false;
   }
 
-  if (upper === "POST" && (pathname === "/api/login" || pathname === "/api/logout")) {
+  if (
+    upper === "POST" &&
+    (pathname === "/api/login" ||
+      pathname === "/api/logout" ||
+      pathname === "/api/auth/signout")
+  ) {
     return true;
   }
 
