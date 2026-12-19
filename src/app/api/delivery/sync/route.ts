@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
+import { getCurrentUser, requirePermission, unauthorizedResponse } from "@/lib/api-auth";
 import { syncDeliveryCompanies, getSyncStatus } from "@/lib/sync-delivery";
 
 // POST /api/delivery/sync — déclenche la sync de tous les providers actifs
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const auth = await requirePermission("orders:write");
+    if (auth.response) return auth.response;
+    if (!auth.user.teamId) return unauthorizedResponse();
+    const teamId = auth.user.teamId;
     const body = await req.json().catch(() => ({}));
     const { provider } = body; // optional: "COLISSIMO" | "INSTADELIVERY"
 
@@ -30,7 +33,9 @@ export async function POST(req: NextRequest) {
 // GET /api/delivery/sync — retourne le statut de la sync
 export async function GET() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const user = await getCurrentUser();
+    if (!user?.teamId) return unauthorizedResponse();
+    const teamId = user.teamId;
     const status = getSyncStatus();
 
     // Last 10 logs

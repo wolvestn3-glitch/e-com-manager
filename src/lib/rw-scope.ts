@@ -18,6 +18,7 @@ const READ_ONLY_UI_PATHS = new Set([
 const READ_ONLY_EXACT_API_PATHS = new Set([
   "/api/colissimo",
   "/api/colissimo/bulk-import",
+  "/api/delivery/sync",
 ]);
 
 const READ_ONLY_API_PREFIXES = [
@@ -82,7 +83,8 @@ export function rwScopeAllowed(pathname: string, method: string): boolean {
     upper === "POST" &&
     (pathname === "/api/login" ||
       pathname === "/api/logout" ||
-      pathname === "/api/auth/signout")
+      pathname === "/api/auth/signout" ||
+      pathname === "/api/delivery/sync")
   ) {
     return true;
   }
