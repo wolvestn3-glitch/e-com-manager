@@ -1,12 +1,14 @@
+import { requireUserTeam } from "@/lib/api-auth";
 // src/app/api/cosmos/route.ts — Gestion de la configuration Cosmos Delivery (GET / POST).
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { getCosmosConfigSafe, saveCosmosConfig, deleteCosmosConfig } from "@/lib/cosmos-config";
 import { testCosmosConnection } from "@/lib/cosmos-api";
 
 export async function GET() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const config = await getCosmosConfigSafe(teamId);
     return NextResponse.json(config);
   } catch (err) {
@@ -16,7 +18,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await request.json().catch(() => ({}));
     const { action } = body;
 

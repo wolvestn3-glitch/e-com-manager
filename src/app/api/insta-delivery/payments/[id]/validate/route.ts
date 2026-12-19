@@ -1,17 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireUserTeam } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
-
-async function getTeamId(): Promise<string | null> {
-  return getOrCreateDefaultTeamId();
-}
 
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getTeamId();
-    if (!teamId) {
-      return NextResponse.json({ success: false, message: "Aucune équipe trouvée" }, { status: 400 });
-    }
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const { searchParams } = new URL(req.url);
     const paymentId = searchParams.get("id");

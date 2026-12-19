@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser, unauthorizedResponse } from "@/lib/api-auth";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
+import { getCurrentUser, unauthorizedResponse, requireUserTeam } from "@/lib/api-auth";
 import { getColissimoConfig, listColis, getColisDetails, mapColissimoStatus } from "@/lib/colissimo";
 import { prisma } from "@/lib/prisma";
 
@@ -209,7 +208,9 @@ export async function GET() {
 // ── POST: bulk import from codeBars list or re-sync all DB orders ─────
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await req.json().catch(() => ({}));
     const { codeBars, mode } = body;
     // mode: "codebars" | "resync" (re-sync all existing Colissimo orders in DB)

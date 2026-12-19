@@ -1,17 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireUserTeam } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
-
-async function getTeamId(): Promise<string | null> {
-  return getOrCreateDefaultTeamId();
-}
 
 export async function GET(req: NextRequest) {
   try {
-    const teamId = await getTeamId();
-    if (!teamId) {
-      return NextResponse.json({ settings: null });
-    }
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     let settings = await prisma.settings.findUnique({
       where: { teamId },
@@ -41,10 +36,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getTeamId();
-    if (!teamId) {
-      return NextResponse.json({ success: false, message: "Aucune équipe trouvée" }, { status: 400 });
-    }
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const body = await req.json();
     const {

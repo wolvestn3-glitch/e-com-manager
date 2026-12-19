@@ -1,5 +1,5 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import {
   ajouterColis,
   AjouterMultipleColis,
@@ -13,7 +13,9 @@ import { prisma } from "@/lib/prisma";
 
 export async function POST(request: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await request.json();
     const { action, orderId, orders, codeBar, updates } = body;
 

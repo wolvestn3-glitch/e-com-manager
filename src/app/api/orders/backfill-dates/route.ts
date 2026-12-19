@@ -1,5 +1,5 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { prisma } from "@/lib/prisma";
 import { getInstaDeliveryConfig, trackInstaDeliveryParcel } from "@/lib/instavia-delivery";
 import { getColissimoConfig, getColisDetails } from "@/lib/colissimo";
@@ -16,7 +16,9 @@ import { parseOperationDate } from "@/lib/date-utils";
  */
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await req.json().catch(() => ({}));
     const provider: string = body?.provider ?? "ALL";
     const limit = Math.min(Number(body?.limit) || 200, 500);
@@ -107,7 +109,9 @@ export async function POST(req: NextRequest) {
  */
 export async function GET(_req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const [totalInsta, missingInsta, totalColissimo, missingColissimo] = await Promise.all([
       prisma.order.count({ where: { teamId, shippingProvider: { contains: "INSTA", mode: "insensitive" } } }),

@@ -1,11 +1,13 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { getDeliveryRevenueStats, syncColissimoRevenue, getActiveProviders } from "@/lib/delivery-revenue";
 import { syncAllInstaDeliveryRevenue } from "@/lib/instavia-delivery";
 
 export async function POST() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const providers = await getActiveProviders(teamId);
     
     if (!providers.instaDelivery && !providers.colissimo) {

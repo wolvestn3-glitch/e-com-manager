@@ -1,5 +1,5 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { deleteInstaDeliveryParcel } from "@/lib/instavia-delivery";
 
 /**
@@ -9,7 +9,9 @@ import { deleteInstaDeliveryParcel } from "@/lib/instavia-delivery";
  */
 export async function DELETE(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await req.json();
     const { barcode } = body;
 

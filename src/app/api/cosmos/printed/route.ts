@@ -1,12 +1,14 @@
+import { requireUserTeam } from "@/lib/api-auth";
 // src/app/api/cosmos/printed/route.ts — Marquer les bordereaux comme imprimés chez Cosmos Delivery.
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { markCosmosOrdersPrinted } from "@/lib/cosmos-api";
 import { prisma } from "@/lib/prisma";
 
 export async function PUT(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await req.json();
     const barcodes: string[] = Array.isArray(body.barcodes) ? body.barcodes : [];
     const printed: boolean = body.printed !== undefined ? Boolean(body.printed) : true;

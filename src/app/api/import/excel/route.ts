@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { parseExcelBuffer } from "@/lib/excel-parser";
 
 export async function POST(request: NextRequest) {

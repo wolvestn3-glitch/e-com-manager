@@ -75,6 +75,23 @@ export async function requirePermission(permission: Permission) {
   return { user, response: null };
 }
 
+export async function requireUserTeam(): Promise<
+  | { user: CurrentUser; teamId: string; response: null }
+  | { user: null; teamId: null; response: NextResponse }
+> {
+  const user = await getCurrentUser();
+
+  if (!user) {
+    return { user: null, teamId: null, response: unauthorizedResponse() };
+  }
+
+  if (!user.teamId) {
+    return { user: null, teamId: null, response: forbiddenResponse() };
+  }
+
+  return { user, teamId: user.teamId, response: null };
+}
+
 export function getSafeUserPayload(user: CurrentUser) {
   return {
     id: user.id,

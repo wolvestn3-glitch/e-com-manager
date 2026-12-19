@@ -1,5 +1,5 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import {
   getInstaDeliveryConfig,
   syncInstaDeliveryTracking,
@@ -27,7 +27,9 @@ import { prisma } from "@/lib/prisma";
  */
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const body = await req.json().catch(() => ({}));
     const limit = Math.min(Number(body?.limit) || 500, 1000);
@@ -124,7 +126,9 @@ export async function POST(req: NextRequest) {
  */
 export async function GET(_req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const [total, missingOpDate, byStatus] = await Promise.all([
       prisma.order.count({

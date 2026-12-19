@@ -1,11 +1,13 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendStockAlert } from "@/lib/email";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 
 export async function POST() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const products = await prisma.product.findMany({
       where: { teamId },

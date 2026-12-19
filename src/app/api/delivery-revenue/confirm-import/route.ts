@@ -1,11 +1,13 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { prisma } from "@/lib/prisma";
 import { calculateWithholdingTax, getFinanceSettings } from "@/lib/finance";
 
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await req.json();
 
     // ── Log complet du body reçu ──────────────────────────────────────────────

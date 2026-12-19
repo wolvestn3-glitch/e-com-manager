@@ -1,6 +1,6 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { getGoalsWithMetrics } from "@/lib/goals";
 
 const GOAL_TYPES = ["REVENUE", "ORDERS", "PROFIT", "EXPENSES", "STOCK", "DELIVERY", "CUSTOM"];
@@ -53,7 +53,9 @@ function getDefaultRange(period: string) {
 
 export async function GET() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const goals = await getGoalsWithMetrics(teamId);
     return NextResponse.json({ goals });
   } catch (err) {
@@ -64,7 +66,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await request.json();
     const { title, type, targetValue, period, startDate, endDate, description } = body;
 
@@ -122,7 +126,9 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await request.json();
     const { id, action, title, type, period, targetValue, startDate, endDate, description } = body;
 
@@ -189,7 +195,9 @@ export async function PATCH(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const url = new URL(request.url);
     const id = url.searchParams.get("id");
 

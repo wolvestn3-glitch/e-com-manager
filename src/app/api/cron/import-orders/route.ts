@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import {
   getAutoOrderImportConfig,
   getAutoOrderImportStatus,
@@ -57,7 +56,10 @@ async function handleImport(req: NextRequest, force: boolean) {
 
   const config = getAutoOrderImportConfig();
   const status = getAutoOrderImportStatus();
-  const teamId = await getOrCreateDefaultTeamId();
+  const teamId = process.env.CRON_TEAM_ID?.trim();
+  if (!teamId) {
+    return NextResponse.json({ success: false, error: "CRON_TEAM_ID manquant." }, { status: 403 });
+  }
 
   if (!config.enabled) {
     return NextResponse.json({

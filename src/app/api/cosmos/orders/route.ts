@@ -1,13 +1,15 @@
+import { requireUserTeam } from "@/lib/api-auth";
 // src/app/api/cosmos/orders/route.ts — Gestion des commandes Cosmos (GET list / POST create / DELETE cancel).
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { listCosmosOrders, createCosmosOrder, deleteCosmosOrder } from "@/lib/cosmos-api";
 import { mapCosmosStatus, cosmosStatusLabel, type CosmosCity } from "@/lib/cosmos-domain";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const { searchParams } = new URL(req.url);
     const page = Number(searchParams.get("page")) || 1;
     const limit = Number(searchParams.get("limit")) || 50;
@@ -27,7 +29,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await req.json();
 
     const {
@@ -166,7 +170,9 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const { searchParams } = new URL(req.url);
     const barcode = searchParams.get("barcode");
     if (!barcode) {

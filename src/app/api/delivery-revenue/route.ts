@@ -1,12 +1,14 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { getDeliveryRevenueStats, getActiveProviders } from "@/lib/delivery-revenue";
 import { prisma } from "@/lib/prisma";
 import { calculateWithholdingTax, getFinanceSettings } from "@/lib/finance";
 
 export async function GET(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const url = new URL(req.url);
 
     const provider = url.searchParams.get("provider") ?? undefined;
@@ -94,7 +96,9 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const url = new URL(req.url);
     const id = url.searchParams.get("id"); // This is now orderId
 
@@ -169,7 +173,9 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await req.json();
     const { ids } = body; // Array of order IDs
 

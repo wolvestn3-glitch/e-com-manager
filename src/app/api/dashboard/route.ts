@@ -1,6 +1,6 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { calculateFinanceMetrics, isDeliveredStatus, isReturnStatus } from "@/lib/finance";
 
 const MONTH_NAMES = [
@@ -15,7 +15,9 @@ function pctChange(current: number, previous: number): number {
 
 export async function GET() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const now = new Date();
     const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);

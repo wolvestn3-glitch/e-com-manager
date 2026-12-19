@@ -1,15 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireUserTeam } from "@/lib/api-auth";
 import { calculateFinanceMetrics } from "@/lib/finance";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 
 export async function GET(request: Request) {
   try {
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const { searchParams } = new URL(request.url);
-    let teamId = searchParams.get("teamId")?.trim();
-    
-    if (!teamId || teamId === "default-team") {
-      teamId = await getOrCreateDefaultTeamId();
-    }
 
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");

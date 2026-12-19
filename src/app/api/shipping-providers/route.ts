@@ -1,10 +1,12 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 
 export async function GET() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const providers = await prisma.shippingProvider.findMany({
       where: { teamId },
       orderBy: { createdAt: "desc" },
@@ -43,7 +45,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Nom, URL API et cle API sont obligatoires." }, { status: 400 });
     }
 
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const provider = await prisma.shippingProvider.upsert({
       where: { teamId_name: { teamId, name } },
@@ -74,7 +78,9 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "ID du provider requis." }, { status: 400 });
     }
 
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const existing = await prisma.shippingProvider.findFirst({
       where: { id: providerId, teamId },

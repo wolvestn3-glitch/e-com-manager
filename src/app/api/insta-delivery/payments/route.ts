@@ -1,18 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireUserTeam } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { getPayments, getInstaDeliveryConfig } from "@/lib/instavia-delivery";
-
-async function getTeamId(): Promise<string | null> {
-  return getOrCreateDefaultTeamId();
-}
 
 export async function GET(req: NextRequest) {
   try {
-    const teamId = await getTeamId();
-    if (!teamId) {
-      return NextResponse.json({ payments: [] });
-    }
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const payments = await prisma.instaDeliveryPayment.findMany({
       where: { teamId },
@@ -28,10 +23,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getTeamId();
-    if (!teamId) {
-      return NextResponse.json({ success: false, message: "Aucune équipe trouvée" }, { status: 400 });
-    }
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const config = await getInstaDeliveryConfig(teamId);
     if (!config) {

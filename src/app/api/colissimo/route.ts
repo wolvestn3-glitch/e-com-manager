@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser, unauthorizedResponse } from "@/lib/api-auth";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
+import { getCurrentUser, unauthorizedResponse, requireUserTeam } from "@/lib/api-auth";
 import {
   getColissimoConfig,
   saveColissimoConfig,
@@ -45,7 +44,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await request.json();
     const { action, utilisateur, motPasse } = body;
 

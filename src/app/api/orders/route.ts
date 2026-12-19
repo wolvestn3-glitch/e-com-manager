@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { requirePermission, type CurrentUser } from "@/lib/api-auth";
 import { isDeliveredStatus, isReturnStatus } from "@/lib/delivery-status";
 import { syncOrderStock } from "@/lib/stock-sync";
@@ -49,8 +48,11 @@ const patchOrderSchema = z.object({
 
 type ManualOrderInput = z.infer<typeof manualOrderSchema>;
 
-async function getTeamId(user: CurrentUser) {
-  return user.teamId ?? getOrCreateDefaultTeamId();
+function getTeamId(user: CurrentUser): string {
+  if (!user.teamId) {
+    throw new Error("NO_ACTIVE_TEAM");
+  }
+  return user.teamId;
 }
 
 function validationError(error: z.ZodError) {

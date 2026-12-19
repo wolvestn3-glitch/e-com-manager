@@ -1,5 +1,5 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import {
   getInstaDeliveryConfigs,
   getInstaDeliveryConfigById,
@@ -10,7 +10,9 @@ import {
 
 export async function GET() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const configs = await getInstaDeliveryConfigs(teamId);
 
     return NextResponse.json({
@@ -40,7 +42,9 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { login, password, action, configId, name, carrier, deliveryType, trackingEnabled, webhookEnabled, labelCreationEnabled } = body;
 
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     if (action === "save") {
       if (!login || !password) {

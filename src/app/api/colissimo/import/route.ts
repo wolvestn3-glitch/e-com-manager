@@ -1,5 +1,5 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { getColisDetails, listColis, mapColissimoStatus } from "@/lib/colissimo";
 import { prisma } from "@/lib/prisma";
 import { normalizeTrackingCode, parseTrackingCodes, isValidTrackingCode } from "@/lib/tracking-utils";
@@ -20,7 +20,9 @@ interface ImportResult {
 
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await req.json();
     const { codeBars, codes, text } = body;
     

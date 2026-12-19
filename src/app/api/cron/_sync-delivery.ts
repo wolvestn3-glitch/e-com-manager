@@ -9,10 +9,12 @@ export async function handleCronSyncDelivery(request: NextRequest) {
   }
 
   try {
-    const { getOrCreateDefaultTeamId } = await import("@/lib/default-team");
     const { syncDeliveryCompanies, getSyncStatus } = await import("@/lib/sync-delivery");
 
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamId = process.env.CRON_TEAM_ID?.trim();
+    if (!teamId) {
+      return NextResponse.json({ error: "CRON_TEAM_ID manquant." }, { status: 403 });
+    }
     const status = getSyncStatus();
 
     if (status.isSyncing) {

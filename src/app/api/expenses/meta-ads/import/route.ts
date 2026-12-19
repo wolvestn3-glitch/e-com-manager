@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { requirePermission, type CurrentUser } from "@/lib/api-auth";
 import {
   META_ADS_CATEGORY,
@@ -12,8 +11,11 @@ import {
 
 const MAX_CSV_SIZE_BYTES = 2 * 1024 * 1024;
 
-async function getTeamId(user: CurrentUser) {
-  return user.teamId ?? getOrCreateDefaultTeamId();
+function getTeamId(user: CurrentUser): string {
+  if (!user.teamId) {
+    throw new Error("NO_ACTIVE_TEAM");
+  }
+  return user.teamId;
 }
 
 function isCsvFile(file: File) {

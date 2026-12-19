@@ -1,10 +1,12 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { getInstaDeliveryConfig, testInstaDeliveryConnection } from "@/lib/instavia-delivery";
 
 export async function POST() {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
 
     const config = await getInstaDeliveryConfig(teamId);
     if (!config) {

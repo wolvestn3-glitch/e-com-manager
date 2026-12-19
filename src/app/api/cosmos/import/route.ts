@@ -1,6 +1,6 @@
+import { requireUserTeam } from "@/lib/api-auth";
 // src/app/api/cosmos/import/route.ts — Import et synchronisation en masse des commandes Cosmos Delivery.
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { resolveCosmosConfig } from "@/lib/cosmos-config";
 import { listCosmosOrders, fetchCosmosOrderFullDetails } from "@/lib/cosmos-api";
 import { mapCosmosStatus, cosmosStatusLabel } from "@/lib/cosmos-domain";
@@ -11,7 +11,9 @@ import { normalizeTrackingCode, parseTrackingCodes, isValidTrackingCode } from "
 
 export async function POST(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     if (!teamId) {
       return NextResponse.json({ success: false, message: "Workspace introuvable" }, { status: 400 });
     }

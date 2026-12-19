@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, unauthorizedResponse, forbiddenResponse, type CurrentUser } from "@/lib/api-auth";
 import { permissionsHavePermission } from "@/lib/rbac";
-import { getAuthenticatedWorkspaceId } from "@/lib/saas";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 
 export const SUPPORTED_PROVIDERS = [
   "COLISSIMO",
@@ -31,10 +29,7 @@ export interface DeliverySettingPayload {
  */
 export async function resolveActiveTeamId(user: CurrentUser): Promise<string> {
   if (user.teamId) return user.teamId;
-  if (user.workspaceId) return user.workspaceId;
-  const saasWorkspaceId = await getAuthenticatedWorkspaceId();
-  if (saasWorkspaceId) return saasWorkspaceId;
-  return getOrCreateDefaultTeamId();
+  throw new Error("NO_ACTIVE_TEAM");
 }
 
 /**

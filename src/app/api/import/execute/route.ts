@@ -1,6 +1,6 @@
+import { requireUserTeam } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { importExcelOrderRows } from "@/lib/order-import";
 
 type ExcelRow = Record<string, unknown>;
@@ -8,7 +8,9 @@ type ColumnMapping = { excelColumn: string; targetField: string };
 
 export async function POST(request: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const body = await request.json();
     const { rows, mappings, target } = body as { rows: ExcelRow[]; mappings: ColumnMapping[]; target: string };
 

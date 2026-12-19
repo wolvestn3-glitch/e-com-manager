@@ -1,11 +1,13 @@
+import { requireUserTeam } from "@/lib/api-auth";
 // src/app/api/cosmos/labels/route.ts — Proxy pour générer les bordereaux Cosmos en HTML ou PDF.
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateDefaultTeamId } from "@/lib/default-team";
 import { resolveCosmosConfig } from "@/lib/cosmos-config";
 
 export async function GET(req: NextRequest) {
   try {
-    const teamId = await getOrCreateDefaultTeamId();
+    const teamAuth = await requireUserTeam();
+    if (teamAuth.response) return teamAuth.response;
+    const teamId = teamAuth.teamId;
     const config = await resolveCosmosConfig(teamId);
     if (!config) {
       return NextResponse.json({ success: false, message: "Cosmos non configuré" }, { status: 400 });
