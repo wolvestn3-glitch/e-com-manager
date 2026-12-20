@@ -606,8 +606,8 @@ export default function OrdersPage() {
             </div>
             {importResult && (
               <div className="space-y-2">
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  {[["Créées", importResult.created, "text-emerald-400"], ["Mises à jour", importResult.updated, "text-blue-400"], ["Erreurs", importResult.failed, "text-rose-400"]].map(([l, v, c], i) => (
+                <div className="grid grid-cols-4 gap-2 text-center">
+                  {[["Créées", importResult.created, "text-emerald-400"], ["Mises à jour", importResult.updated, "text-blue-400"], ["Déjà à jour", importResult.skipped ?? 0, "text-slate-400"], ["Erreurs", importResult.failed, "text-rose-400"]].map(([l, v, c], i) => (
                     <div key={i} className="p-2 rounded-lg bg-muted/30 border border-border">
                       <p className={cn("text-lg font-bold font-mono", c as string)}>{v as number}</p>
                       <p className="text-[10px] text-muted-foreground">{l}</p>

@@ -1,5 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import { calculateWithholdingTax, getFinanceSettings } from "@/lib/finance";
+import {
+  buildOrderNaturalKey,
+  hasOrderChanged,
+  withNaturalKeyLock,
+} from "@/lib/sync-idempotency";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -682,169 +687,191 @@ export async function syncInstaDeliveryTracking(
   const netProfit = Math.max(0, validatedRevenue - withholdingTaxApplied);
 
   try {
-    // ── 1. Upsert the Order record ───────────────────────────────────────────
-    const existingOrder = await prisma.order.findFirst({
-      where: {
-        teamId,
-        OR: [
-          { trackingNumber: colis.code_barre },
-          ...(colis.reference ? [{ reference: colis.reference }] : []),
-        ],
-      },
-    });
+    return await withNaturalKeyLock(
+      buildOrderNaturalKey(teamId, "INSTADELIVERY", colis.code_barre, colis.reference),
+      async () => {
+        // ── 1. Upsert the Order record ───────────────────────────────────────────
+        const existingOrder = await prisma.order.findFirst({
+          where: {
+            teamId,
+            OR: [
+              { trackingNumber: colis.code_barre },
+              ...(colis.reference ? [{ reference: colis.reference }] : []),
+            ],
+          },
+        });
 
-    let orderAction: "created" | "updated" | "ignored" = "ignored";
+        let orderAction: "created" | "updated" | "ignored" = "ignored";
 
-    if (existingOrder) {
-      // Update existing order with fresh API data
-      await prisma.order.update({
-        where: { id: existingOrder.id },
-        data: {
-          apiStatus: colis.etat_str,
-          status: mappedStatus || existingOrder.status,
-          // Customer info — only fill if empty
-          ...(colis.nom_destinataire && !existingOrder.customerName
-            ? { customerName: colis.nom_destinataire }
-            : {}),
-          ...(colis.tel_destinataire && !existingOrder.customerPhone
-            ? { customerPhone: colis.tel_destinataire }
-            : {}),
-          ...(colis.adresse_destinataire && !existingOrder.shippingAddress
-            ? { shippingAddress: colis.adresse_destinataire }
-            : {}),
-          // Financial data
-          ...(amount !== null && amount > 0 ? { revenue: amount } : {}),
-          validatedRevenue,
-          withholdingTaxApplied,
-          netProfit,
-          // Dates from API
-          operationDate: operationDate ?? existingOrder.operationDate,
-          ...(deliveredAt ? { deliveredAt } : {}),
-          ...(pickedUpAt ? { pickedUpAt } : {}),
-          // Payment reference
-          ...(colis.payement_mode && !existingOrder.paymentNumber
-            ? { paymentNumber: colis.payement_mode }
-            : {}),
-          // Tracking & reference
-          trackingNumber: colis.code_barre || existingOrder.trackingNumber,
-          reference: colis.reference || existingOrder.reference,
-          shippingProvider: "INSTADELIVERY",
-        },
-      });
-      orderAction = "updated";
-    } else {
-      // Create new order from API data
-      await prisma.order.create({
-        data: {
-          teamId,
-          shippingProvider: "INSTADELIVERY",
+        if (existingOrder) {
+          const nextData = {
+            apiStatus: colis.etat_str,
+            status: mappedStatus || existingOrder.status,
+            customerName:
+              colis.nom_destinataire && !existingOrder.customerName
+                ? colis.nom_destinataire
+                : existingOrder.customerName,
+            customerPhone:
+              colis.tel_destinataire && !existingOrder.customerPhone
+                ? colis.tel_destinataire
+                : existingOrder.customerPhone,
+            shippingAddress:
+              colis.adresse_destinataire && !existingOrder.shippingAddress
+                ? colis.adresse_destinataire
+                : existingOrder.shippingAddress,
+            revenue: amount !== null && amount > 0 ? amount : existingOrder.revenue,
+            validatedRevenue,
+            deliveryCostApplied: existingOrder.deliveryCostApplied,
+            returnCostApplied: existingOrder.returnCostApplied,
+            withholdingTaxApplied,
+            netProfit,
+            operationDate: operationDate ?? existingOrder.operationDate,
+            deliveredAt: deliveredAt ?? existingOrder.deliveredAt,
+            pickedUpAt: pickedUpAt ?? existingOrder.pickedUpAt,
+            paymentNumber:
+              colis.payement_mode && !existingOrder.paymentNumber
+                ? colis.payement_mode
+                : existingOrder.paymentNumber,
+            shippingProvider: "INSTADELIVERY",
+          };
+
+          if (hasOrderChanged(existingOrder, nextData)) {
+            await prisma.order.update({
+              where: { id: existingOrder.id },
+              data: {
+                ...nextData,
+                trackingNumber: colis.code_barre || existingOrder.trackingNumber,
+                reference: colis.reference || existingOrder.reference,
+              },
+            });
+            orderAction = "updated";
+          } else {
+            orderAction = "ignored";
+          }
+        } else {
+          // Create new order from API data
+          await prisma.order.create({
+            data: {
+              teamId,
+              shippingProvider: "INSTADELIVERY",
+              trackingNumber: colis.code_barre,
+              reference: colis.reference || colis.code_barre,
+              status: mappedStatus || "UNKNOWN",
+              apiStatus: colis.etat_str,
+              customerName: colis.nom_destinataire || null,
+              customerPhone: colis.tel_destinataire || null,
+              shippingAddress: colis.adresse_destinataire || null,
+              revenue: amount ?? 0,
+              cost: 0,
+              profit: 0,
+              validatedRevenue,
+              withholdingTaxApplied,
+              netProfit,
+              operationDate: operationDate ?? undefined,
+              deliveredAt: deliveredAt ?? undefined,
+              pickedUpAt: pickedUpAt ?? undefined,
+              paymentNumber: colis.payement_mode || null,
+              date: createdAt ?? new Date(),
+              importedAt: new Date(),
+            },
+          });
+          orderAction = "created";
+        }
+
+        // ── 2. Upsert DeliveryRevenue record ────────────────────────────────────
+        const existingRevenue = await prisma.deliveryRevenue.findFirst({
+          where: {
+            teamId,
+            provider: "INSTADELIVERY",
+            OR: [
+              { trackingNumber: colis.code_barre },
+              { reference: reference },
+            ],
+          },
+        });
+
+        const revenueData = {
+          provider: "INSTADELIVERY" as const,
+          source: "API_SYNC",
           trackingNumber: colis.code_barre,
-          reference: colis.reference || colis.code_barre,
-          status: mappedStatus || "UNKNOWN",
-          apiStatus: colis.etat_str,
+          reference,
           customerName: colis.nom_destinataire || null,
-          customerPhone: colis.tel_destinataire || null,
-          shippingAddress: colis.adresse_destinataire || null,
-          revenue: amount ?? 0,
-          cost: 0,
-          profit: 0,
-          validatedRevenue,
+          amount: amount ?? 0,
+          deliveryFee: 0,
+          returnFee: 0,
           withholdingTaxApplied,
-          netProfit,
-          operationDate: operationDate ?? undefined,
-          deliveredAt: deliveredAt ?? undefined,
-          pickedUpAt: pickedUpAt ?? undefined,
+          netAmount: Math.max(0, (amount ?? 0) - withholdingTaxApplied),
+          apiStatus: colis.etat_str,
           paymentNumber: colis.payement_mode || null,
-          date: createdAt ?? new Date(),
-          importedAt: new Date(),
-        },
-      });
-      orderAction = "created";
-    }
+          paymentDate: operationDate,
+          paymentStatus,
+          isValidated: false,
+          confidenceScore: null,
+          rawData: colis as any,
+          pdfFileName: null,
+        };
 
-    // ── 2. Upsert DeliveryRevenue record ────────────────────────────────────
-    const existingRevenue = await prisma.deliveryRevenue.findFirst({
-      where: {
-        teamId,
-        provider: "INSTADELIVERY",
-        OR: [
-          { trackingNumber: colis.code_barre },
-          { reference: reference },
-        ],
-      },
-    });
+        if (existingRevenue) {
+          const nextRevStatus = existingRevenue.isValidated ? "VALIDATED" : paymentStatus;
+          const effectiveAmount =
+            amount !== null && amount > 0 ? amount : existingRevenue.amount || 0;
+          const effectiveWithholdingTax = calculateWithholdingTax(
+            effectiveAmount,
+            financeSettings.withholdingTaxPercent
+          );
+          const revUnchanged =
+            (existingRevenue.apiStatus ?? "") === (colis.etat_str ?? "") &&
+            (existingRevenue.paymentStatus ?? "") === nextRevStatus &&
+            Math.abs((existingRevenue.amount ?? 0) - effectiveAmount) < 0.0001 &&
+            Math.abs((existingRevenue.withholdingTaxApplied ?? 0) - effectiveWithholdingTax) < 0.0001;
 
-    const revenueData = {
-      provider: "INSTADELIVERY" as const,
-      source: "API_SYNC",
-      trackingNumber: colis.code_barre,
-      reference,
-      customerName: colis.nom_destinataire || null,
-      amount: amount ?? 0,
-      deliveryFee: 0,
-      returnFee: 0,
-      withholdingTaxApplied,
-      netAmount: Math.max(0, (amount ?? 0) - withholdingTaxApplied),
-      apiStatus: colis.etat_str,
-      paymentNumber: colis.payement_mode || null,
-      paymentDate: operationDate,
-      paymentStatus,
-      isValidated: false,
-      confidenceScore: null,
-      rawData: colis as any,
-      pdfFileName: null,
-    };
+          if (!revUnchanged) {
+            const updateData: Record<string, any> = {
+              apiStatus: colis.etat_str,
+              paymentStatus: nextRevStatus,
+              rawData: colis as any,
+              withholdingTaxApplied: effectiveWithholdingTax,
+              netAmount: Math.max(0, effectiveAmount - effectiveWithholdingTax),
+            };
+            if (amount !== null && amount > 0 && (existingRevenue.amount === 0 || existingRevenue.amount === null)) {
+              updateData.amount = amount;
+            }
+            if (colis.nom_destinataire && !existingRevenue.customerName) {
+              updateData.customerName = colis.nom_destinataire;
+            }
+            if (colis.code_barre && !existingRevenue.trackingNumber) {
+              updateData.trackingNumber = colis.code_barre;
+            }
+            if (operationDate) {
+              updateData.paymentDate = operationDate;
+            }
+            if (colis.payement_mode && !existingRevenue.paymentNumber) {
+              updateData.paymentNumber = colis.payement_mode;
+            }
 
-    if (existingRevenue) {
-      const updateData: Record<string, any> = {
-        apiStatus: colis.etat_str,
-        paymentStatus: existingRevenue.isValidated ? "VALIDATED" : paymentStatus,
-        rawData: colis as any,
-      };
-      const effectiveAmount = amount !== null && amount > 0 ? amount : existingRevenue.amount || 0;
-      const effectiveWithholdingTax = calculateWithholdingTax(
-        effectiveAmount,
-        financeSettings.withholdingTaxPercent
-      );
-      updateData.withholdingTaxApplied = effectiveWithholdingTax;
-      updateData.netAmount = Math.max(0, effectiveAmount - effectiveWithholdingTax);
+            await prisma.deliveryRevenue.update({
+              where: { id: existingRevenue.id },
+              data: updateData,
+            });
+          }
+        } else {
+          await prisma.deliveryRevenue.create({
+            data: {
+              ...revenueData,
+              team: { connect: { id: teamId } },
+              importedAt: new Date(),
+            },
+          });
+        }
 
-      if (amount !== null && amount > 0 && (existingRevenue.amount === 0 || existingRevenue.amount === null)) {
-        updateData.amount = amount;
+        return {
+          success: true,
+          action: orderAction,
+          message: `[Order:${orderAction}] ${colis.code_barre} — ${colis.etat_str} — ${amount ?? 0} TND — opDate:${operationDate?.toISOString() ?? "N/A"}`,
+          colis,
+        };
       }
-      if (colis.nom_destinataire && !existingRevenue.customerName) {
-        updateData.customerName = colis.nom_destinataire;
-      }
-      if (colis.code_barre && !existingRevenue.trackingNumber) {
-        updateData.trackingNumber = colis.code_barre;
-      }
-      if (operationDate) {
-        updateData.paymentDate = operationDate;
-      }
-      if (colis.payement_mode && !existingRevenue.paymentNumber) {
-        updateData.paymentNumber = colis.payement_mode;
-      }
-
-      await prisma.deliveryRevenue.update({
-        where: { id: existingRevenue.id },
-        data: updateData,
-      });
-    } else {
-      await prisma.deliveryRevenue.create({
-        data: {
-          ...revenueData,
-          team: { connect: { id: teamId } },
-          importedAt: new Date(),
-        },
-      });
-    }
-
-    return {
-      success: true,
-      action: orderAction,
-      message: `[Order:${orderAction}] ${colis.code_barre} — ${colis.etat_str} — ${amount ?? 0} TND — opDate:${operationDate?.toISOString() ?? "N/A"}`,
-      colis,
-    };
+    );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erreur base de données";
     console.error("[InstaDelivery] Sync tracking DB error:", msg);

@@ -12,16 +12,19 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const { provider } = body; // optional: "COLISSIMO" | "INSTADELIVERY"
 
-    const status = getSyncStatus();
+    const status = getSyncStatus(teamId);
     if (status.isSyncing) {
       return NextResponse.json({ success: false, message: "Synchronisation déjà en cours." }, { status: 429 });
     }
 
     const result = await syncDeliveryCompanies(teamId);
+    if (!result.success) {
+      return NextResponse.json({ success: false, message: result.message, result }, { status: 429 });
+    }
 
     return NextResponse.json({
       success: true,
-      message: `Sync terminée en ${result.duration}ms — ${result.totalOrders} commandes, ${result.totalPayments} paiements`,
+      message: result.message,
       result,
     });
   } catch (err) {
@@ -36,7 +39,7 @@ export async function GET() {
     const user = await getCurrentUser();
     if (!user?.teamId) return unauthorizedResponse();
     const teamId = user.teamId;
-    const status = getSyncStatus();
+    const status = getSyncStatus(teamId);
 
     // Last 10 logs
     const logs = await (async () => {
