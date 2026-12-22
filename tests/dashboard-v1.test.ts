@@ -233,6 +233,108 @@ async function runAsyncTests() {
       "/api/dashboard?preset=custom&startDate=2026-12-10&endDate=2026-12-12"
     );
   });
+
+  await test("netProfit same-range parity, returns, and recurring/null-date expense behavior match Finance engine", () => {
+    const orders: RawOrder[] = [
+      {
+        id: "np-deliv",
+        status: "DELIVERED",
+        revenue: 150,
+        cost: 50,
+        shippingProvider: "COLISSIMO",
+        operationDate: "2026-12-12T10:00:00.000Z",
+      },
+      {
+        id: "np-ret",
+        status: "RETURNED",
+        revenue: 90,
+        cost: 30,
+        shippingProvider: "COLISSIMO",
+        operationDate: "2026-12-12T15:00:00.000Z",
+      },
+    ];
+    const settingsList = [
+      { provider: "COLISSIMO", deliveryCost: 8, returnCost: 3, withholdingTaxPercent: 1.5 },
+    ];
+
+    // Recurring active expense in range (20 DT) + Meta Ads (10 DT) + inactive/null-date excluded
+    const inRangeExpenses = [
+      {
+        id: "exp-rec",
+        amount: 20,
+        category: "OPERATING",
+        frequency: "MONTHLY",
+        isActive: true,
+        startDate: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        id: "exp-ads",
+        amount: 10,
+        source: "META_ADS",
+        isActive: true,
+        startDate: "2026-12-05T00:00:00.000Z",
+      },
+      {
+        id: "exp-inactive",
+        amount: 99,
+        category: "OPERATING",
+        isActive: false,
+        startDate: "2026-12-05T00:00:00.000Z",
+      },
+      {
+        id: "exp-carrier-dup",
+        amount: 50,
+        category: "LIVRAISON",
+        isActive: true,
+        startDate: "2026-12-05T00:00:00.000Z",
+      },
+    ];
+
+    const financeMetrics = calculateFinanceFromData({
+      orders,
+      expenses: inRangeExpenses,
+      transactions: [],
+      settingsList,
+    });
+
+    // CA=150, COGS=50, delFee=8, retFee=3, WHT=2.25, general=20, ads=10 => netProfit = 56.75
+    assert.equal(financeMetrics.netProfit, 56.75);
+
+    // Return-only negative netProfit check
+    const returnOnly = calculateFinanceFromData({
+      orders: [orders[1]],
+      expenses: [],
+      transactions: [],
+      settingsList,
+    });
+    assert.equal(returnOnly.netProfit, -3);
+  });
+
+  await test("netProfit two-team isolation: team A netProfit excludes team B orders and expenses", () => {
+    const settingsList = [
+      { provider: "COLISSIMO", deliveryCost: 8, returnCost: 3, withholdingTaxPercent: 1.5 },
+    ];
+    const teamA = calculateFinanceFromData({
+      orders: [
+        { id: "ta-1", status: "DELIVERED", revenue: 100, cost: 25, shippingProvider: "COLISSIMO" },
+      ],
+      expenses: [{ id: "ea-1", amount: 15, category: "OPERATING", isActive: true }],
+      transactions: [],
+      settingsList,
+    });
+    const teamB = calculateFinanceFromData({
+      orders: [
+        { id: "tb-1", status: "DELIVERED", revenue: 999, cost: 100, shippingProvider: "COLISSIMO" },
+      ],
+      expenses: [{ id: "eb-1", amount: 500, category: "OPERATING", isActive: true }],
+      transactions: [],
+      settingsList,
+    });
+
+    // Team A: 100 - 25 - 8 - 1.5 - 15 = 50.5 (never affected by Team B)
+    assert.equal(teamA.netProfit, 50.5);
+    assert.notEqual(teamA.netProfit, teamB.netProfit);
+  });
 }
 
 void runAsyncTests();

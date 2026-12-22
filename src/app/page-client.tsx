@@ -12,6 +12,7 @@ import {
   FilePlus,
   Repeat,
   Wallet,
+  TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DashboardPreset } from "@/lib/dashboard-date";
@@ -30,6 +31,7 @@ type PeriodMeta = {
 
 type DashboardFinance = {
   chiffreAffaires: number;
+  netProfit: number;
   totalDeliveryFees: number;
   totalReturnFees: number;
   totalWithholdingTax: number;
@@ -334,9 +336,39 @@ export default function Dashboard() {
       {/* ── Dated Financial Indicators ── */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6">
         {loading ? (
-          Array.from({ length: 2 }).map((_, i) => <KpiSkeleton key={i} />)
+          <>
+            <div className="md:col-span-2">
+              <KpiSkeleton />
+            </div>
+            {Array.from({ length: 2 }).map((_, i) => (
+              <KpiSkeleton key={i} />
+            ))}
+          </>
         ) : (
           <>
+            {/* BÉNÉFICE NET (PÉRIODE) */}
+            <div className="card-hover kpi-glow p-5 lg:p-6 rounded-2xl bg-gradient-to-br from-card via-card to-primary/5 border border-primary/30 md:col-span-2 flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-black tracking-wider text-primary">
+                  Bénéfice net (période)
+                </span>
+                <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
+                  <TrendingUp className="h-5 w-5" />
+                </div>
+              </div>
+              <h2
+                className={cn(
+                  "text-3xl lg:text-4xl font-extrabold font-mono tracking-tight tabular-nums",
+                  (finance?.netProfit ?? 0) >= 0 ? "text-emerald-500" : "text-rose-500"
+                )}
+              >
+                {fmt(finance?.netProfit || 0)}
+              </h2>
+              <p className="text-xs text-muted-foreground mt-1">
+                Résultat net issu du moteur Finance sur la période sélectionnée
+              </p>
+            </div>
+
             {/* CHIFFRE D'AFFAIRES (PÉRIODE) */}
             <div className="card-hover kpi-glow p-5 lg:p-6 rounded-2xl bg-card border border-border/60 relative overflow-hidden flex flex-col justify-between">
               <div>

@@ -160,6 +160,7 @@ export async function GET(request: Request) {
         },
         finance: {
           chiffreAffaires: periodFinance.chiffreAffaires,
+          netProfit: periodFinance.netProfit,
           totalDeliveryFees: periodFinance.totalDeliveryFees,
           totalReturnFees: periodFinance.totalReturnFees,
           totalWithholdingTax: periodFinance.totalWithholdingTax,
