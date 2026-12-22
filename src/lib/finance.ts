@@ -797,11 +797,12 @@ export function calculateFinanceFromData(input: {
 export async function calculateFinanceMetrics(
   teamId: string,
   startDate?: Date,
-  endDate?: Date
+  endDate?: Date,
+  options?: { endExclusive?: boolean }
 ): Promise<FinancialMetrics> {
   const dateFilter = (startDate || endDate) ? {
     ...(startDate && { gte: startDate }),
-    ...(endDate && { lte: endDate })
+    ...(endDate && (options?.endExclusive ? { lt: endDate } : { lte: endDate }))
   } : undefined;
 
   const [allOrders, expenses, transactions, settingsList, products] = await Promise.all([
