@@ -74,7 +74,7 @@ test("custom preset supports single day and max 366 days", () => {
 });
 
 test("invalid presets, malformed dates, reversed ranges, and >366 days are rejected", () => {
-  assert.equal(resolveDashboardDateRange({ preset: "year" }, FIXED_NOW).ok, false);
+  assert.equal(resolveDashboardDateRange({ preset: "quarter" }, FIXED_NOW).ok, false);
   assert.equal(
     resolveDashboardDateRange({ preset: "custom", startDate: "2026-02-30", endDate: "2026-03-01" }, FIXED_NOW).ok,
     false
@@ -334,6 +334,80 @@ async function runAsyncTests() {
     // Team A: 100 - 25 - 8 - 1.5 - 15 = 50.5 (never affected by Team B)
     assert.equal(teamA.netProfit, 50.5);
     assert.notEqual(teamA.netProfit, teamB.netProfit);
+  });
+
+  await test("year preset starts at Jan 1 Africa/Tunis and all preset includes out-of-year record", () => {
+    const yearRes = resolveDashboardDateRange({ preset: "year" }, FIXED_NOW);
+    assert.equal(yearRes.ok, true);
+    if (!yearRes.ok) return;
+    assert.equal(yearRes.range.startYmd, "2026-01-01");
+    assert.equal(yearRes.range.endYmd, "2026-12-21");
+    assert.equal(yearRes.range.startUtc.toISOString(), "2025-12-31T23:00:00.000Z");
+    assert.equal(yearRes.range.endExclusiveUtc.toISOString(), "2026-12-21T23:00:00.000Z");
+
+    const allRes = resolveDashboardDateRange({ preset: "all" }, FIXED_NOW);
+    assert.equal(allRes.ok, true);
+    if (!allRes.ok) return;
+    assert.equal(allRes.range.startYmd, "2000-01-01");
+    assert.equal(allRes.range.endYmd, "2026-12-21");
+    assert.equal(allRes.range.startUtc.toISOString(), "1999-12-31T23:00:00.000Z");
+    assert.equal(allRes.range.endExclusiveUtc.toISOString(), "2026-12-21T23:00:00.000Z");
+
+    const oldOrderTs = new Date("2021-06-15T12:00:00.000Z").getTime();
+    assert.equal(
+      oldOrderTs >= yearRes.range.startUtc.getTime() &&
+        oldOrderTs < yearRes.range.endExclusiveUtc.getTime(),
+      false
+    );
+    assert.equal(
+      oldOrderTs >= allRes.range.startUtc.getTime() &&
+        oldOrderTs < allRes.range.endExclusiveUtc.getTime(),
+      true
+    );
+  });
+
+  await test("Fix 1 with new presets: rapid switch year -> all with inverted responses keeps all", async () => {
+    const pending: Array<{
+      url: string;
+      aborted: boolean;
+      resolve: (val: { ok: boolean; json: () => Promise<unknown> }) => void;
+    }> = [];
+
+    const fetcher: DashboardFetcher = (url, init) =>
+      new Promise((resolve) => {
+        const entry = { url, aborted: false, resolve };
+        init.signal.addEventListener("abort", () => {
+          entry.aborted = true;
+        });
+        pending.push(entry);
+      });
+
+    let latestState: DashboardFetchState<{ label: string }> | null = null;
+    const ctrl = createDashboardFetchController<{ label: string }>({
+      initialStart: "2026-12-21",
+      initialEnd: "2026-12-21",
+      fetcher,
+      onStateChange: (s) => {
+        latestState = s;
+      },
+    });
+
+    const pYear = ctrl.selectPreset("year");
+    const pAll = ctrl.selectPreset("all");
+
+    assert.equal(pending.length, 2);
+    assert.equal(pending[0].aborted, true);
+    assert.equal(pending[1].url, "/api/dashboard?preset=all");
+
+    pending[1].resolve({ ok: true, json: async () => ({ label: "Toutes les périodes" }) });
+    await pAll;
+
+    pending[0].resolve({ ok: true, json: async () => ({ label: "Cette année" }) });
+    await pYear;
+
+    assert.equal(latestState?.selectedPreset, "all");
+    assert.equal(latestState?.data?.label, "Toutes les périodes");
+    assert.equal(latestState?.loading, false);
   });
 }
 

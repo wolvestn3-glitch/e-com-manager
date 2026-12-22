@@ -1,4 +1,4 @@
-export type DashboardPreset = "today" | "7d" | "month" | "custom";
+export type DashboardPreset = "today" | "7d" | "month" | "year" | "all" | "custom";
 
 export type DashboardDateRange = {
   preset: DashboardPreset;
@@ -11,6 +11,7 @@ export type DashboardDateRange = {
 
 export const DASHBOARD_TIMEZONE = "Africa/Tunis";
 export const MAX_CUSTOM_RANGE_DAYS = 366;
+export const ALL_TIME_START_YMD = "2000-01-01";
 
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -135,11 +136,13 @@ export function resolveDashboardDateRange(
     rawPreset !== "today" &&
     rawPreset !== "7d" &&
     rawPreset !== "month" &&
+    rawPreset !== "year" &&
+    rawPreset !== "all" &&
     rawPreset !== "custom"
   ) {
     return {
       ok: false,
-      error: "Période invalide. Valeurs acceptées : today, 7d, month, custom.",
+      error: "Période invalide. Valeurs acceptées : today, 7d, month, year, all, custom.",
     };
   }
 
@@ -182,6 +185,27 @@ export function resolveDashboardDateRange(
     const endYmd = addDaysYmd(nextMonthYmd, -1);
 
     return buildVerifiedBounds("month", startYmd, endYmd, nextMonthYmd, "Ce mois");
+  }
+
+  if (rawPreset === "year") {
+    const startYmd = `${todayYmd.slice(0, 4)}-01-01`;
+    return buildVerifiedBounds(
+      "year",
+      startYmd,
+      todayYmd,
+      addDaysYmd(todayYmd, 1),
+      "Cette année"
+    );
+  }
+
+  if (rawPreset === "all") {
+    return buildVerifiedBounds(
+      "all",
+      ALL_TIME_START_YMD,
+      todayYmd,
+      addDaysYmd(todayYmd, 1),
+      "Toutes les périodes"
+    );
   }
 
   // custom

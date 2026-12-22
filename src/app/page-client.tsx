@@ -78,6 +78,8 @@ const PRESET_OPTIONS: Array<{ id: DashboardPreset; label: string }> = [
   { id: "today", label: "Aujourd’hui" },
   { id: "7d", label: "7 derniers jours" },
   { id: "month", label: "Ce mois" },
+  { id: "year", label: "Cette année" },
+  { id: "all", label: "Toutes les périodes" },
   { id: "custom", label: "Personnalisé" },
 ];
 
