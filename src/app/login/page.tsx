@@ -1,9 +1,8 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, Eye, EyeOff, Loader2, LogIn, UserPlus } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2, LogIn } from "lucide-react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import {
   validateLoginCredentials,
@@ -203,13 +202,9 @@ function LoginForm() {
           </form>
 
           <div className="mt-4 border-t border-border pt-4">
-            <Link
-              href="/register"
-              className="btn-secondary w-full flex items-center justify-center gap-2 rounded-lg"
-            >
-              <UserPlus className="h-4 w-4" />
-              Creer un compte
-            </Link>
+            <p className="text-center text-sm text-muted-foreground">
+              اطلب دعوة
+            </p>
           </div>
         </div>
 
