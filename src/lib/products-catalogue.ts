@@ -1,7 +1,9 @@
 export type StockStatusKey = "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
 export type StockFilterKey = "ALL" | "LOW_STOCK" | "OUT_OF_STOCK";
 
+export const MIN_INT32 = -2_147_483_648;
 export const MAX_INVENTORY_QUANTITY = 2_147_483_647;
+export const MAX_INVENTORY_ITEMS = 500;
 
 export interface CatalogueProductLike {
   id: string;

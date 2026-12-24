@@ -25,6 +25,7 @@ import {
   filterCatalogueProducts,
   formatSignedDelta,
   getStockStatus,
+  MAX_INVENTORY_ITEMS,
   parsePhysicalCountInput,
   type StockFilterKey,
 } from "@/lib/products-catalogue";
@@ -312,6 +313,7 @@ export default function ProductsPage({ allowDemo = false }: { allowDemo?: boolea
     () => inventoryRows.filter((r) => r.valid && r.counted !== null && r.delta !== 0),
     [inventoryRows]
   );
+  const inventoryExceedsLimit = changedInventoryRows.length > MAX_INVENTORY_ITEMS;
 
   function startPhysicalInventory() {
     resetMessages();
@@ -331,7 +333,7 @@ export default function ProductsPage({ allowDemo = false }: { allowDemo?: boolea
 
   async function handleConfirmInventory() {
     resetMessages();
-    if (changedInventoryRows.length === 0) return;
+    if (changedInventoryRows.length === 0 || inventoryExceedsLimit) return;
 
     if (isDemo) {
       const updates = new Map(changedInventoryRows.map((r) => [r.product.id, r.counted!]));
@@ -570,7 +572,7 @@ export default function ProductsPage({ allowDemo = false }: { allowDemo?: boolea
   }
 
   return (
-    <div className="min-h-full rounded-2xl bg-[#F4F7FB] p-3 pb-24 text-slate-900 sm:p-6 md:pb-6">
+    <div className="min-h-full rounded-2xl bg-[#F4F7FB] p-3 pb-24 text-slate-900 sm:p-6 lg:pb-6">
       <div className="mx-auto max-w-6xl space-y-5">
         {isDemo && (
           <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold tracking-wide text-amber-900">
@@ -1109,6 +1111,12 @@ export default function ProductsPage({ allowDemo = false }: { allowDemo?: boolea
               ))}
             </div>
 
+            {inventoryExceedsLimit && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
+                Limite dépassée : {changedInventoryRows.length} produits modifiés (maximum {MAX_INVENTORY_ITEMS} par confirmation). Réduisez le nombre d&apos;écarts avant de continuer.
+              </div>
+            )}
+
             <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="button"
@@ -1119,7 +1127,7 @@ export default function ProductsPage({ allowDemo = false }: { allowDemo?: boolea
               </button>
               <button
                 type="button"
-                disabled={inventorySummary.invalidCount > 0}
+                disabled={inventorySummary.invalidCount > 0 || inventoryExceedsLimit}
                 onClick={() => setInventoryStep("confirm")}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2 text-sm font-medium text-white hover:bg-[#0D5F58] disabled:opacity-50"
               >
@@ -1185,6 +1193,12 @@ export default function ProductsPage({ allowDemo = false }: { allowDemo?: boolea
               </div>
             )}
 
+            {inventoryExceedsLimit && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
+                Limite dépassée : {changedInventoryRows.length} produits modifiés (maximum {MAX_INVENTORY_ITEMS} par confirmation). Revenez au comptage pour scinder votre session.
+              </div>
+            )}
+
             <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="button"
@@ -1196,7 +1210,12 @@ export default function ProductsPage({ allowDemo = false }: { allowDemo?: boolea
               </button>
               <button
                 type="button"
-                disabled={inventorySubmitting || staleRefreshPending || changedInventoryRows.length === 0}
+                disabled={
+                  inventorySubmitting ||
+                  staleRefreshPending ||
+                  changedInventoryRows.length === 0 ||
+                  inventoryExceedsLimit
+                }
                 onClick={() => void handleConfirmInventory()}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2 text-sm font-medium text-white hover:bg-[#0D5F58] disabled:opacity-50"
               >

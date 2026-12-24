@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requirePermission } from "@/lib/api-auth";
-import { MAX_INVENTORY_QUANTITY } from "@/lib/products-catalogue";
+import {
+  MAX_INVENTORY_ITEMS,
+  MAX_INVENTORY_QUANTITY,
+  MIN_INT32,
+} from "@/lib/products-catalogue";
 import {
   confirmPhysicalInventory,
   PhysicalInventoryError,
@@ -13,12 +17,12 @@ const inventorySchema = z.object({
     .array(
       z.object({
         productId: z.string().trim().min(1),
-        expectedStockQuantity: z.number().int().min(0).max(MAX_INVENTORY_QUANTITY),
+        expectedStockQuantity: z.number().int().min(MIN_INT32).max(MAX_INVENTORY_QUANTITY),
         countedQuantity: z.number().int().min(0).max(MAX_INVENTORY_QUANTITY),
       })
     )
     .min(1)
-    .max(500),
+    .max(MAX_INVENTORY_ITEMS),
 });
 
 export async function POST(req: Request) {

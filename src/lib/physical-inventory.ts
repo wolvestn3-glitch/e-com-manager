@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/prisma";
-import { MAX_INVENTORY_QUANTITY } from "@/lib/products-catalogue";
+import {
+  MAX_INVENTORY_ITEMS,
+  MAX_INVENTORY_QUANTITY,
+  MIN_INT32,
+} from "@/lib/products-catalogue";
 
 export interface PhysicalInventoryItemInput {
   productId: string;
@@ -37,8 +41,9 @@ export async function confirmPhysicalInventory(input: {
   sessionKey: string;
   items: PhysicalInventoryItemInput[];
   actor: PhysicalInventoryActor;
+  onBeforeUpdateItem?: (productId: string, index: number) => Promise<void>;
 }): Promise<{ adjustedCount: number; adjustments: PhysicalInventoryAdjustment[] }> {
-  const { teamId, sessionKey, items, actor } = input;
+  const { teamId, sessionKey, items, actor, onBeforeUpdateItem } = input;
 
   if (!sessionKey.trim()) {
     throw new PhysicalInventoryError(400, "Identifiant de session d'inventaire requis.");
@@ -46,6 +51,13 @@ export async function confirmPhysicalInventory(input: {
 
   if (items.length === 0) {
     throw new PhysicalInventoryError(400, "Aucun produit à ajuster.");
+  }
+
+  if (items.length > MAX_INVENTORY_ITEMS) {
+    throw new PhysicalInventoryError(
+      400,
+      `Maximum ${MAX_INVENTORY_ITEMS} produits autorisés par confirmation.`
+    );
   }
 
   const seenIds = new Set<string>();
@@ -60,7 +72,7 @@ export async function confirmPhysicalInventory(input: {
 
     if (
       !Number.isInteger(item.expectedStockQuantity) ||
-      item.expectedStockQuantity < 0 ||
+      item.expectedStockQuantity < MIN_INT32 ||
       item.expectedStockQuantity > MAX_INVENTORY_QUANTITY ||
       !Number.isInteger(item.countedQuantity) ||
       item.countedQuantity < 0 ||
@@ -132,7 +144,11 @@ export async function confirmPhysicalInventory(input: {
       throw new PhysicalInventoryError(400, "Aucun écart à ajuster.");
     }
 
-    for (const adj of adjustments) {
+    for (let index = 0; index < adjustments.length; index++) {
+      const adj = adjustments[index];
+      if (onBeforeUpdateItem) {
+        await onBeforeUpdateItem(adj.productId, index);
+      }
       const updated = await tx.product.updateMany({
         where: {
           id: adj.productId,

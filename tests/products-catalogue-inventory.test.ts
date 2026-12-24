@@ -10,6 +10,10 @@ import {
   confirmPhysicalInventory,
   PhysicalInventoryError,
 } from "../src/lib/physical-inventory";
+import {
+  applyDeliveryManifest,
+  applyLegacyStockMovement,
+} from "../src/lib/stock-movements";
 
 async function test(name: string, fn: () => void | Promise<void>) {
   try {
@@ -190,7 +194,48 @@ async function main() {
     );
   });
 
-  await test("6. Concurrent duplicate confirms apply only once; explicit 0 and positive adjustment work", async () => {
+  await test("5b. Later CAS clash after first write rolls back entire transaction", async () => {
+    const before1 = (await prisma.product.findUniqueOrThrow({ where: { id: p1.id } })).stockQuantity;
+    const before2 = (await prisma.product.findUniqueOrThrow({ where: { id: p2.id } })).stockQuantity;
+
+    await assert.rejects(
+      () =>
+        confirmPhysicalInventory({
+          teamId: teamA.id,
+          sessionKey: `sess-cas-rollback-${suffix}`,
+          items: [
+            { productId: p1.id, expectedStockQuantity: before1, countedQuantity: before1 + 4 },
+            { productId: p2.id, expectedStockQuantity: before2, countedQuantity: before2 + 2 },
+          ],
+          actor: { id: userA.id },
+          onBeforeUpdateItem: async (_pid, index) => {
+            if (index === 1) {
+              // Item 0 already ran its UPDATE inside the transaction; mutate item 1 externally so CAS fails on item 1.
+              await prisma.product.update({
+                where: { id: p2.id },
+                data: { stockQuantity: before2 + 1 },
+              });
+            }
+          },
+        }),
+      (e: unknown) => e instanceof PhysicalInventoryError && e.status === 409 && e.stale === true
+    );
+
+    // Item 0 MUST be rolled back to `before1`, and no ActivityLog created
+    assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: p1.id } })).stockQuantity, before1);
+    assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: p2.id } })).stockQuantity, before2 + 1);
+    assert.equal(
+      await prisma.activityLog.count({
+        where: { teamId: teamA.id, entityId: `sess-cas-rollback-${suffix}` },
+      }),
+      0
+    );
+
+    // Restore p2 back to `before2`
+    await prisma.product.update({ where: { id: p2.id }, data: { stockQuantity: before2 } });
+  });
+
+  await test("6. Concurrent duplicate confirms: 1 succeeds, all losers return 409; explicit 0 and positive adjustment work", async () => {
     const conc = await Promise.allSettled(
       Array.from({ length: 4 }, () =>
         confirmPhysicalInventory({
@@ -204,10 +249,129 @@ async function main() {
         })
       )
     );
-    assert.equal(conc.filter((r) => r.status === "fulfilled").length, 1);
+    const fulfilled = conc.filter((r) => r.status === "fulfilled");
+    const rejected = conc.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    assert.equal(fulfilled.length, 1);
+    assert.equal(rejected.length, 3);
+    for (const r of rejected) {
+      assert.ok(r.reason instanceof PhysicalInventoryError && r.reason.status === 409);
+    }
     assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: p2.id } })).stockQuantity, 0);
     assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: p3.id } })).stockQuantity, 4);
     assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: p3.id } })).stockEnAttente, 1);
+  });
+
+  await test("7. Physical inventory repairs already-negative stock rows cleanly", async () => {
+    const negProd = await prisma.product.create({
+      data: { name: "Produit Negatif", sku: `INV-NEG-${suffix}`, stockQuantity: -3, stockEnAttente: 0, lowStockThreshold: 5, margin: 10, teamId: teamA.id },
+    });
+    const res = await confirmPhysicalInventory({
+      teamId: teamA.id,
+      sessionKey: `sess-neg-${suffix}`,
+      items: [{ productId: negProd.id, expectedStockQuantity: -3, countedQuantity: 5 }],
+      actor: { id: userA.id },
+    });
+    assert.equal(res.adjustedCount, 1);
+    assert.equal(res.adjustments[0].before, -3);
+    assert.equal(res.adjustments[0].after, 5);
+    assert.equal(res.adjustments[0].delta, 8);
+    assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: negProd.id } })).stockQuantity, 5);
+  });
+
+  await test("8. Atomic manifest & legacy OUT: duplicate-line aggregation and both interleavings with inventory never go negative", async () => {
+    const raceProd = await prisma.product.create({
+      data: { name: "Produit Race", sku: `INV-RACE-${suffix}`, stockQuantity: 5, stockEnAttente: 0, lowStockThreshold: 5, margin: 10, teamId: teamA.id },
+    });
+
+    // Duplicate lines in DELIVERY_MANIFEST (3 + 4 = 7 > 5) must reject atomically
+    await assert.rejects(
+      () =>
+        applyDeliveryManifest({
+          teamId: teamA.id,
+          manifestNumber: `MAN-DUP-${suffix}`,
+          manifestDate: new Date(),
+          deliveryCompanyName: "Colissimo",
+          totalPackages: 7,
+          lines: [
+            { productId: raceProd.id, quantity: 3 },
+            { productId: raceProd.id, quantity: 4 },
+          ],
+        }),
+      (e: unknown) => e instanceof Error && e.message === "INSUFFICIENT_STOCK"
+    );
+    assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: raceProd.id } })).stockQuantity, 5);
+    assert.equal(
+      await prisma.deliveryNote.count({ where: { teamId: teamA.id, noteNumber: `MAN-DUP-${suffix}` } }),
+      0
+    );
+
+    // Interleaving A: concurrent inventory (6 -> 2) vs DELIVERY_MANIFEST (5)
+    await prisma.product.update({ where: { id: raceProd.id }, data: { stockQuantity: 6 } });
+    const [invResA, manResA] = await Promise.allSettled([
+      confirmPhysicalInventory({
+        teamId: teamA.id,
+        sessionKey: `sess-race-a-${suffix}`,
+        items: [{ productId: raceProd.id, expectedStockQuantity: 6, countedQuantity: 2 }],
+        actor: { id: userA.id },
+      }),
+      applyDeliveryManifest({
+        teamId: teamA.id,
+        manifestNumber: `MAN-RACE-A-${suffix}`,
+        manifestDate: new Date(),
+        deliveryCompanyName: "Colissimo",
+        totalPackages: 5,
+        lines: [{ productId: raceProd.id, quantity: 5 }],
+      }),
+    ]);
+    const stockA = (await prisma.product.findUniqueOrThrow({ where: { id: raceProd.id } })).stockQuantity;
+    assert.ok(stockA >= 0, `stock must never go negative, got ${stockA}`);
+    assert.equal([invResA, manResA].filter((r) => r.status === "fulfilled").length, 1);
+
+    // Interleaving B: manifest runs during inventory (before CAS update) -> inventory fails stale 409
+    await prisma.product.update({ where: { id: raceProd.id }, data: { stockQuantity: 6 } });
+    await assert.rejects(
+      () =>
+        confirmPhysicalInventory({
+          teamId: teamA.id,
+          sessionKey: `sess-race-b-${suffix}`,
+          items: [{ productId: raceProd.id, expectedStockQuantity: 6, countedQuantity: 2 }],
+          actor: { id: userA.id },
+          onBeforeUpdateItem: async () => {
+            await applyLegacyStockMovement({
+              teamId: teamA.id,
+              mode: "OUT",
+              productId: raceProd.id,
+              quantity: 4,
+              referenceNumber: `BL-RACE-B-${suffix}`,
+              partnerName: "Intigo",
+            });
+          },
+        }),
+      (e: unknown) => e instanceof PhysicalInventoryError && e.status === 409 && e.stale === true
+    );
+    assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: raceProd.id } })).stockQuantity, 2);
+
+    // Interleaving C: concurrent inventory (6 -> 2) vs legacy OUT (5)
+    await prisma.product.update({ where: { id: raceProd.id }, data: { stockQuantity: 6 } });
+    const [invResC, outResC] = await Promise.allSettled([
+      confirmPhysicalInventory({
+        teamId: teamA.id,
+        sessionKey: `sess-race-c-${suffix}`,
+        items: [{ productId: raceProd.id, expectedStockQuantity: 6, countedQuantity: 2 }],
+        actor: { id: userA.id },
+      }),
+      applyLegacyStockMovement({
+        teamId: teamA.id,
+        mode: "OUT",
+        productId: raceProd.id,
+        quantity: 5,
+        referenceNumber: `BL-RACE-C-${suffix}`,
+        partnerName: "Intigo",
+      }),
+    ]);
+    const stockC = (await prisma.product.findUniqueOrThrow({ where: { id: raceProd.id } })).stockQuantity;
+    assert.ok(stockC >= 0, `stock must never go negative, got ${stockC}`);
+    assert.equal([invResC, outResC].filter((r) => r.status === "fulfilled").length, 1);
   });
 
   await prisma.$disconnect();

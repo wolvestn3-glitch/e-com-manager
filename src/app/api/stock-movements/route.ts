@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requirePermission } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
+import {
+  applyDeliveryManifest,
+  applyLegacyStockMovement,
+} from "@/lib/stock-movements";
 
 const stockLineSchema = z.object({
   productId: z.string().trim().min(1),
@@ -253,102 +257,14 @@ export async function POST(req: Request) {
         );
       }
 
-      const result = await prisma.$transaction(async (tx) => {
-        const products = await tx.product.findMany({
-          where: {
-            teamId,
-            id: { in: data.lines.map((line) => line.productId) },
-          },
-          select: { id: true, stockQuantity: true },
-        });
-        const productsById = new Map(products.map((product) => [product.id, product]));
-
-        if (productsById.size !== new Set(data.lines.map((line) => line.productId)).size) {
-          throw new Error("PRODUCT_NOT_FOUND");
-        }
-
-        for (const line of data.lines) {
-          const product = productsById.get(line.productId);
-          if (!product || product.stockQuantity < line.quantity) {
-            throw new Error("INSUFFICIENT_STOCK");
-          }
-        }
-
-        const manifest = await tx.deliveryNote.upsert({
-          where: {
-            teamId_noteNumber: {
-              teamId,
-              noteNumber: data.manifestNumber,
-            },
-          },
-          update: {
-            manifestDate,
-            companyName: data.deliveryCompanyName,
-            totalPackages: data.totalPackages,
-          },
-          create: {
-            teamId,
-            noteNumber: data.manifestNumber,
-            manifestDate,
-            companyName: data.deliveryCompanyName,
-            totalPackages: data.totalPackages,
-          },
-          select: { id: true },
-        });
-
-        const previousLines = await tx.stockMovement.findMany({
-          where: { deliveryNoteId: manifest.id, type: "OUT" },
-          select: { productId: true, quantity: true },
-        });
-
-        for (const previousLine of previousLines) {
-          await tx.product.update({
-            where: { id: previousLine.productId },
-            data: { stockQuantity: { increment: previousLine.quantity } },
-          });
-        }
-
-        await tx.stockMovement.deleteMany({
-          where: { deliveryNoteId: manifest.id, type: "OUT" },
-        });
-
-        const refreshedProducts = await tx.product.findMany({
-          where: {
-            teamId,
-            id: { in: data.lines.map((line) => line.productId) },
-          },
-          select: { id: true, stockQuantity: true },
-        });
-        const refreshedProductsById = new Map(
-          refreshedProducts.map((product) => [product.id, product])
-        );
-
-        for (const line of data.lines) {
-          const product = refreshedProductsById.get(line.productId);
-          if (!product || product.stockQuantity < line.quantity) {
-            throw new Error("INSUFFICIENT_STOCK");
-          }
-        }
-
-        for (const line of data.lines) {
-          await tx.product.update({
-            where: { id: line.productId },
-            data: { stockQuantity: { decrement: line.quantity } },
-          });
-          await tx.stockMovement.create({
-            data: {
-              type: "OUT",
-              status: "COMPLETED",
-              quantity: line.quantity,
-              productId: line.productId,
-              deliveryNoteId: manifest.id,
-              source: "DELIVERY_MANIFEST",
-              notes: data.notes?.trim() || null,
-            },
-          });
-        }
-
-        return { id: manifest.id, exportedLines: data.lines.length };
+      const result = await applyDeliveryManifest({
+        teamId,
+        manifestNumber: data.manifestNumber,
+        manifestDate,
+        deliveryCompanyName: data.deliveryCompanyName,
+        totalPackages: data.totalPackages,
+        notes: data.notes,
+        lines: data.lines,
       });
 
       return NextResponse.json(result, { status: 201 });
@@ -364,82 +280,13 @@ export async function POST(req: Request) {
     }
 
     const data = parsed.data;
-    const result = await prisma.$transaction(async (tx) => {
-      const product = await tx.product.findFirst({
-        where: { id: data.productId, teamId },
-        select: { id: true, stockQuantity: true },
-      });
-
-      if (!product) {
-        throw new Error("PRODUCT_NOT_FOUND");
-      }
-
-      if (data.mode === "OUT" && product.stockQuantity < data.quantity) {
-        throw new Error("INSUFFICIENT_STOCK");
-      }
-
-      const updatedProduct = await tx.product.update({
-        where: { id: data.productId },
-        data: {
-          stockQuantity:
-            data.mode === "IN"
-              ? { increment: data.quantity }
-              : { decrement: data.quantity },
-        },
-        select: { id: true, stockQuantity: true },
-      });
-
-      if (data.mode === "IN") {
-        const invoice = await tx.purchaseInvoice.upsert({
-          where: { teamId_invoiceNumber: { teamId, invoiceNumber: data.referenceNumber } },
-          update: { supplierName: data.partnerName },
-          create: {
-            invoiceNumber: data.referenceNumber,
-            supplierName: data.partnerName,
-            teamId,
-          },
-          select: { id: true },
-        });
-
-        await tx.stockMovement.create({
-          data: {
-            type: "IN",
-            status: "COMPLETED",
-            quantity: data.quantity,
-            productId: data.productId,
-            purchaseInvoiceId: invoice.id,
-            source: "MANUAL",
-          },
-        });
-      } else {
-        const note = await tx.deliveryNote.upsert({
-          where: { teamId_noteNumber: { teamId, noteNumber: data.referenceNumber } },
-          update: {
-            companyName: data.partnerName,
-            totalPackages: data.quantity,
-          },
-          create: {
-            noteNumber: data.referenceNumber,
-            companyName: data.partnerName,
-            totalPackages: data.quantity,
-            teamId,
-          },
-          select: { id: true },
-        });
-
-        await tx.stockMovement.create({
-          data: {
-            type: "OUT",
-            status: "COMPLETED",
-            quantity: data.quantity,
-            productId: data.productId,
-            deliveryNoteId: note.id,
-            source: "MANUAL",
-          },
-        });
-      }
-
-      return updatedProduct;
+    const result = await applyLegacyStockMovement({
+      teamId,
+      mode: data.mode,
+      productId: data.productId,
+      quantity: data.quantity,
+      referenceNumber: data.referenceNumber,
+      partnerName: data.partnerName,
     });
 
     return NextResponse.json(result, { status: 201 });
